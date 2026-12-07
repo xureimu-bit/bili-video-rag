@@ -1,0 +1,36 @@
+# Python / Test artifacts
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+*.egg-info/
+.pytest_cache/
+.coverage
+htmlcov/
+.venv/
+venv/
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Runtime SQLite databases & local data
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite3
+data/
+
+# Local credentials, cookies & secrets
+.env
+.env.*
+*.key
+*.pem
+cmd_config.json
+.astrbot/
+*.log
+*.tmp
+*.bak

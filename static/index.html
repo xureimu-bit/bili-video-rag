@@ -1,0 +1,622 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Bili-Video-RAG · B站长视频与技术文档混合检索问答台</title>
+  <style>
+    :root {
+      --bg: #0f131a;
+      --surface: #171d27;
+      --surface-2: #1f2735;
+      --border: #2c3749;
+      --text: #e8edf5;
+      --muted: #93a1b8;
+      --pink: #fb7299;
+      --cyan: #23ade5;
+      --green: #38c172;
+      --amber: #f59e0b;
+      --red: #ef4444;
+      --radius: 12px;
+      --font-sans: "Inter", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+      --font-mono: "JetBrains Mono", "Cascadia Code", Consolas, monospace;
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: radial-gradient(circle at top right, rgba(35, 173, 229, 0.08), transparent 40%),
+                  radial-gradient(circle at top left, rgba(251, 114, 153, 0.08), transparent 40%),
+                  var(--bg);
+      color: var(--text);
+      font-family: var(--font-sans);
+      line-height: 1.6;
+      min-height: 100vh;
+    }
+
+    .container {
+      max-width: 1180px;
+      margin: 0 auto;
+      padding: 24px 20px 48px;
+    }
+
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      margin-bottom: 22px;
+      padding-bottom: 16px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .brand h1 {
+      margin: 0;
+      font-size: 1.45rem;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .brand .badge {
+      font-size: 0.72rem;
+      font-weight: 600;
+      padding: 3px 9px;
+      border-radius: 999px;
+      background: rgba(251, 114, 153, 0.14);
+      color: var(--pink);
+      border: 1px solid rgba(251, 114, 153, 0.35);
+    }
+    .brand p {
+      margin: 4px 0 0;
+      font-size: 0.88rem;
+      color: var(--muted);
+    }
+
+    .stats-bar {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .stat-pill {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 5px 12px;
+      font-size: 0.8rem;
+      color: var(--muted);
+    }
+    .stat-pill strong {
+      color: var(--text);
+      font-family: var(--font-mono);
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: 1.65fr 1fr;
+      gap: 20px;
+      align-items: start;
+    }
+    @media (max-width: 920px) {
+      .grid { grid-template-columns: 1fr; }
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 18px;
+      margin-bottom: 18px;
+    }
+    .card-title {
+      font-size: 0.95rem;
+      font-weight: 600;
+      margin: 0 0 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-bottom: 12px;
+      align-items: center;
+    }
+    .mode-group {
+      display: inline-flex;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 3px;
+      gap: 3px;
+    }
+    .mode-btn {
+      background: transparent;
+      border: none;
+      color: var(--muted);
+      padding: 6px 11px;
+      border-radius: 6px;
+      font-size: 0.82rem;
+      cursor: pointer;
+      font-weight: 500;
+      transition: all 0.15s ease;
+    }
+    .mode-btn.active {
+      background: var(--cyan);
+      color: #09131c;
+      font-weight: 600;
+    }
+
+    .inline-field {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.82rem;
+      color: var(--muted);
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 5px 10px;
+    }
+    .inline-field input[type="number"] {
+      width: 54px;
+      background: transparent;
+      border: none;
+      color: var(--text);
+      font-family: var(--font-mono);
+      font-size: 0.84rem;
+      outline: none;
+    }
+
+    .query-row {
+      display: flex;
+      gap: 10px;
+    }
+    textarea, input[type="text"], select {
+      width: 100%;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      color: var(--text);
+      border-radius: 8px;
+      padding: 10px 12px;
+      font-family: inherit;
+      font-size: 0.92rem;
+      outline: none;
+    }
+    textarea:focus, input[type="text"]:focus, select:focus {
+      border-color: var(--cyan);
+    }
+
+    .btn {
+      border: none;
+      border-radius: 8px;
+      padding: 10px 16px;
+      font-weight: 600;
+      font-size: 0.9rem;
+      cursor: pointer;
+      transition: opacity 0.15s ease, transform 0.1s ease;
+      white-space: nowrap;
+    }
+    .btn:disabled { opacity: 0.55; cursor: not-allowed; }
+    .btn-primary { background: linear-gradient(135deg, var(--pink), #e2537d); color: #fff; }
+    .btn-secondary { background: var(--surface-2); color: var(--text); border: 1px solid var(--border); }
+    .btn-danger { background: rgba(239, 68, 68, 0.15); color: #fca5a5; border: 1px solid rgba(239, 68, 68, 0.35); padding: 4px 10px; font-size: 0.78rem; }
+
+    .timings {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 12px;
+    }
+    .timing-chip {
+      font-family: var(--font-mono);
+      font-size: 0.76rem;
+      padding: 4px 9px;
+      border-radius: 6px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      color: var(--muted);
+    }
+    .timing-chip strong { color: var(--cyan); }
+
+    .answer-box {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px 16px;
+      font-size: 0.95rem;
+      white-space: pre-wrap;
+    }
+    .answer-box.refused {
+      border-color: rgba(245, 158, 11, 0.45);
+      background: rgba(245, 158, 11, 0.08);
+    }
+
+    .cite-ref {
+      display: inline-block;
+      background: rgba(35, 173, 229, 0.18);
+      color: var(--cyan);
+      border: 1px solid rgba(35, 173, 229, 0.45);
+      border-radius: 5px;
+      padding: 0 5px;
+      margin: 0 2px;
+      font-family: var(--font-mono);
+      font-size: 0.78rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .cite-ref:hover { background: var(--cyan); color: #09131c; }
+
+    .citation-card {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px 14px;
+      margin-top: 10px;
+      transition: border-color 0.2s ease, box-shadow 0.2s ease;
+    }
+    .citation-card.highlighted {
+      border-color: var(--pink);
+      box-shadow: 0 0 0 2px rgba(251, 114, 153, 0.28);
+    }
+    .citation-header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 6px;
+    }
+    .citation-title {
+      font-weight: 600;
+      font-size: 0.88rem;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .citation-meta {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      font-family: var(--font-mono);
+      font-size: 0.75rem;
+      color: var(--muted);
+    }
+    .ts-link {
+      color: var(--pink);
+      text-decoration: none;
+      background: rgba(251, 114, 153, 0.12);
+      border: 1px solid rgba(251, 114, 153, 0.35);
+      padding: 2px 8px;
+      border-radius: 5px;
+    }
+    .ts-link:hover { text-decoration: underline; }
+    .citation-body {
+      font-size: 0.86rem;
+      color: #d4dce8;
+      white-space: pre-wrap;
+    }
+
+    .status-tag {
+      font-size: 0.74rem;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-weight: 600;
+    }
+    .status-ok { background: rgba(56, 193, 114, 0.15); color: var(--green); border: 1px solid rgba(56, 193, 114, 0.35); }
+    .status-warn { background: rgba(245, 158, 11, 0.15); color: var(--amber); border: 1px solid rgba(245, 158, 11, 0.35); }
+
+    .doc-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      padding: 9px 10px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      margin-top: 8px;
+      font-size: 0.83rem;
+    }
+    .doc-item small { color: var(--muted); font-family: var(--font-mono); display: block; }
+
+    .form-stack { display: flex; flex-direction: column; gap: 9px; }
+    .empty-note { color: var(--muted); font-size: 0.86rem; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div class="brand">
+        <h1>Bili-Video-RAG <span class="badge">BM25 + Dense RRF + Cross-Encoder</span></h1>
+        <p>面向 B 站长视频字幕 / AstrBot 转写缓存与技术文档的可溯源混合检索问答台</p>
+      </div>
+      <div class="stats-bar" id="statsBar">
+        <span class="stat-pill">文档: <strong id="statDocs">-</strong></span>
+        <span class="stat-pill">分块: <strong id="statChunks">-</strong></span>
+        <span class="stat-pill">向量维数: <strong id="statDim">-</strong></span>
+        <span class="stat-pill">LLM: <strong id="statLlm">-</strong></span>
+      </div>
+    </header>
+
+    <div class="grid">
+      <section>
+        <div class="card">
+          <div class="card-title">
+            <span>检索与可溯源问答</span>
+            <span id="queryStatus" class="empty-note"></span>
+          </div>
+          <div class="controls">
+            <div class="mode-group" id="modeGroup">
+              <button class="mode-btn" data-mode="bm25">BM25</button>
+              <button class="mode-btn" data-mode="dense">Dense</button>
+              <button class="mode-btn" data-mode="hybrid">Hybrid (RRF)</button>
+              <button class="mode-btn active" data-mode="hybrid_rerank">Hybrid + Rerank</button>
+            </div>
+            <label class="inline-field">
+              Top-K
+              <input type="number" id="topKInput" min="1" max="20" value="5" />
+            </label>
+            <label class="inline-field">
+              <input type="checkbox" id="generateToggle" checked />
+              LLM 溯源作答
+            </label>
+          </div>
+          <div class="query-row">
+            <textarea id="queryInput" rows="2" placeholder="输入问题，例如：CUDA 出现 OOM 时在 PyTorch 训练循环里怎么排查显存泄漏？"></textarea>
+            <button class="btn btn-primary" id="askBtn">检索问答</button>
+          </div>
+          <div class="timings" id="timingsRow" style="display:none;"></div>
+        </div>
+
+        <div class="card" id="answerCard" style="display:none;">
+          <div class="card-title">
+            <span>回答结果</span>
+            <span id="refusedBadge"></span>
+          </div>
+          <div class="answer-box" id="answerBox"></div>
+        </div>
+
+        <div class="card" id="citationsCard" style="display:none;">
+          <div class="card-title">
+            <span>引用溯源与时间轴定位</span>
+            <span class="empty-note" id="citationCountNote"></span>
+          </div>
+          <div id="citationsList"></div>
+        </div>
+      </section>
+
+      <aside>
+        <div class="card">
+          <div class="card-title">
+            <span>文档 / B站字幕入库</span>
+            <button class="btn btn-secondary" id="refreshStatsBtn" style="padding:4px 10px;font-size:0.78rem;">刷新库状态</button>
+          </div>
+          <div class="form-stack">
+            <input type="text" id="ingestTitle" placeholder="视频或文档标题（必填）" />
+            <input type="text" id="ingestBvid" placeholder="BV号（可选，如 BV1xx411c7mD）" />
+            <select id="ingestFormat">
+              <option value="auto">自动识别格式 (auto)</option>
+              <option value="subtitle_json">B站时间轴字幕 JSON</option>
+              <option value="astrbot_cache">AstrBot 转写缓存 JSON</option>
+              <option value="markdown">Markdown 技术文档</option>
+            </select>
+            <textarea id="ingestContent" rows="5" placeholder='粘贴 Markdown 文本，或字幕 JSON：[[0, 12.5, "正文..."], ...]'></textarea>
+            <button class="btn btn-secondary" id="ingestBtn">写入向量知识库</button>
+            <div id="ingestMsg" class="empty-note"></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-title">
+            <span>已入库知识源</span>
+            <span class="empty-note" id="docListCount">0 篇</span>
+          </div>
+          <div id="docList" class="empty-note">暂无文档</div>
+        </div>
+      </aside>
+    </div>
+  </div>
+
+  <script>
+    let currentMode = "hybrid_rerank";
+
+    document.querySelectorAll("#modeGroup .mode-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll("#modeGroup .mode-btn").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        currentMode = btn.dataset.mode;
+      });
+    });
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    function renderAnswerWithCitations(text) {
+      const escaped = escapeHtml(text);
+      return escaped.replace(/\[(\d+)\]/g, (_, num) => {
+        return `<span class="cite-ref" data-ref="${num}" onclick="highlightCitation(${num})">[${num}]</span>`;
+      });
+    }
+
+    window.highlightCitation = function(refIndex) {
+      document.querySelectorAll(".citation-card").forEach((el) => el.classList.remove("highlighted"));
+      const target = document.getElementById(`citation-${refIndex}`);
+      if (target) {
+        target.classList.add("highlighted");
+        target.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      }
+    };
+
+    async function loadStats() {
+      try {
+        const [healthRes, statsRes] = await Promise.all([fetch("/health"), fetch("/stats")]);
+        const health = await healthRes.json();
+        const stats = await statsRes.json();
+        document.getElementById("statDocs").textContent = stats.document_count;
+        document.getElementById("statChunks").textContent = stats.chunk_count;
+        document.getElementById("statDim").textContent = stats.embedding_dim || "-";
+        document.getElementById("statLlm").textContent = health.llm_configured ? health.llm_model : "未配置Key";
+        document.getElementById("docListCount").textContent = `${stats.document_count} 篇`;
+
+        const docList = document.getElementById("docList");
+        if (!stats.documents.length) {
+          docList.innerHTML = '<div class="empty-note">暂无入库文档，请先在上方导入字幕或文档。</div>';
+          return;
+        }
+        docList.innerHTML = stats.documents.map((d) => `
+          <div class="doc-item">
+            <div>
+              <div>${escapeHtml(d.title)}</div>
+              <small>${escapeHtml(d.bvid || d.doc_id)} · ${escapeHtml(d.source_type)} · ${d.chunk_count} chunks</small>
+            </div>
+            <button class="btn btn-danger" onclick="deleteDoc('${escapeHtml(d.doc_id)}')">删除</button>
+          </div>
+        `).join("");
+      } catch (err) {
+        console.error(err);
+      }
+    }
+
+    window.deleteDoc = async function(docId) {
+      const res = await fetch(`/documents/${encodeURIComponent(docId)}`, { method: "DELETE" });
+      if (res.ok) {
+        await loadStats();
+      }
+    };
+
+    document.getElementById("refreshStatsBtn").addEventListener("click", loadStats);
+
+    document.getElementById("ingestBtn").addEventListener("click", async () => {
+      const title = document.getElementById("ingestTitle").value.trim();
+      const bvid = document.getElementById("ingestBvid").value.trim();
+      const sourceType = document.getElementById("ingestFormat").value;
+      const content = document.getElementById("ingestContent").value.trim();
+      const msg = document.getElementById("ingestMsg");
+      if (!title || !content) {
+        msg.textContent = "请填写标题和内容";
+        return;
+      }
+      msg.textContent = "正在分块并计算向量...";
+      try {
+        const res = await fetch("/ingest", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ title, bvid, source_type: sourceType, content }),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          msg.textContent = `入库失败: ${data.detail || res.status}`;
+          return;
+        }
+        msg.textContent = `状态: ${data.status} | doc_id=${data.doc_id} | 新增=${data.chunks_created}, 复用=${data.chunks_reused}`;
+        await loadStats();
+      } catch (err) {
+        msg.textContent = `请求错误: ${err}`;
+      }
+    });
+
+    document.getElementById("askBtn").addEventListener("click", async () => {
+      const query = document.getElementById("queryInput").value.trim();
+      if (!query) return;
+      const topK = Number(document.getElementById("topKInput").value) || 5;
+      const generate = document.getElementById("generateToggle").checked;
+      const btn = document.getElementById("askBtn");
+      const status = document.getElementById("queryStatus");
+
+      btn.disabled = true;
+      status.textContent = "检索与推理中...";
+      try {
+        const res = await fetch("/query", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ query, mode: currentMode, top_k: topK, generate }),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          status.textContent = `错误: ${data.detail || res.status}`;
+          return;
+        }
+        status.textContent = "";
+
+        const timingsRow = document.getElementById("timingsRow");
+        timingsRow.style.display = "flex";
+        timingsRow.innerHTML = `
+          <span class="timing-chip">模式 <strong>${escapeHtml(data.mode)}</strong></span>
+          <span class="timing-chip">检索 <strong>${data.timings.retrieval_ms} ms</strong></span>
+          <span class="timing-chip">精排 <strong>${data.timings.rerank_ms} ms</strong></span>
+          <span class="timing-chip">生成 <strong>${data.timings.generation_ms} ms</strong></span>
+          <span class="timing-chip">总计 <strong>${data.timings.total_ms} ms</strong></span>
+          <span class="timing-chip">Tokens <strong>${data.token_usage.total_tokens}</strong></span>
+        `;
+
+        const answerCard = document.getElementById("answerCard");
+        const answerBox = document.getElementById("answerBox");
+        const refusedBadge = document.getElementById("refusedBadge");
+        if (generate || data.refused) {
+          answerCard.style.display = "block";
+          answerBox.className = data.refused ? "answer-box refused" : "answer-box";
+          answerBox.innerHTML = renderAnswerWithCitations(data.answer || "（无文本输出）");
+          refusedBadge.innerHTML = data.refused
+            ? `<span class="status-tag status-warn">触发拒答 · ${escapeHtml(data.refusal_reason)}</span>`
+            : `<span class="status-tag status-ok">有据可查 · ${data.citations.length} 条引用</span>`;
+        } else {
+          answerCard.style.display = "none";
+        }
+
+        const listItems = (data.citations && data.citations.length) ? data.citations : (data.candidates || []);
+        const citationsCard = document.getElementById("citationsCard");
+        const citationsList = document.getElementById("citationsList");
+        citationsCard.style.display = "block";
+        document.getElementById("citationCountNote").textContent =
+          data.citations.length ? `正文中已引用 ${data.citations.length} 条` : `展示 ${listItems.length} 条检索候选`;
+
+        if (!listItems.length) {
+          citationsList.innerHTML = '<div class="empty-note">未检索到任何匹配片段。</div>';
+          return;
+        }
+        citationsList.innerHTML = listItems.map((c) => {
+          const scores = [
+            `Score=${c.score.toFixed(3)}`,
+            c.rerank_score !== null ? `Rerank=${c.rerank_score.toFixed(3)}` : null,
+            c.rrf_score !== null ? `RRF=${c.rrf_score.toFixed(4)}` : null,
+            c.dense_score !== null ? `Dense=${c.dense_score.toFixed(3)}` : null,
+            c.bm25_score !== null ? `BM25=${c.bm25_score.toFixed(2)}` : null,
+          ].filter(Boolean).join(" · ");
+          const jumpLink = c.timestamp_url
+            ? `<a class="ts-link" href="${escapeHtml(c.timestamp_url)}" target="_blank" rel="noopener">${escapeHtml(c.time_range || "打开原视频")} ↗</a>`
+            : (c.time_range ? `<span class="ts-link">${escapeHtml(c.time_range)}</span>` : "");
+          return `
+            <div class="citation-card ${c.cited_in_answer ? "highlighted" : ""}" id="citation-${c.ref_index}">
+              <div class="citation-header">
+                <div class="citation-title">
+                  <span class="cite-ref">[${c.ref_index}]</span>
+                  <span>${escapeHtml(c.title)}</span>
+                  ${c.bvid ? `<small style="color:var(--muted);font-family:var(--font-mono);">${escapeHtml(c.bvid)}</small>` : ""}
+                </div>
+                ${jumpLink}
+              </div>
+              <div class="citation-meta">${escapeHtml(scores)}</div>
+              <div class="citation-body">${escapeHtml(c.content)}</div>
+            </div>
+          `;
+        }).join("");
+      } catch (err) {
+        status.textContent = `请求错误: ${err}`;
+      } finally {
+        btn.disabled = false;
+      }
+    });
+
+    loadStats();
+  </script>
+</body>
+</html>
